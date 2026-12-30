@@ -1,0 +1,9 @@
+{
+  "customer": "ATLAS",
+  "po": "PO-2026-001",
+  "currency": "PLN",
+  "lines": [
+    {"sku": "LED-24", "qty": 8, "price": 6500},
+    {"sku": "DRV-60", "qty": 2, "price": 18000}
+  ]
+}

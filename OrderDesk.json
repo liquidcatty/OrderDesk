@@ -1,0 +1,802 @@
+{
+  "id": "OrderDeskDemo001",
+  "name": "OrderDesk • B2B fulfilment",
+  "nodes": [
+    {
+      "id": "desk-1",
+      "name": "Valid PO?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-2",
+              "leftValue": "={{ !$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "desk-2",
+      "name": "New customer PO?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-4",
+              "leftValue": "={{ !!$json.order }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "desk-3",
+      "name": "Known products?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-6",
+              "leftValue": "={{ !$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "desk-4",
+      "name": "Within policy?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-7",
+              "leftValue": "={{ $json.route === 'reserve' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "desk-5",
+      "name": "Order result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ $json.status || 200 }}"
+        }
+      }
+    },
+    {
+      "id": "desk-6",
+      "name": "POST orders",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "desk/orders",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "desk-orders"
+    },
+    {
+      "id": "desk-7",
+      "name": "Normalize PO",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "jsCode": "function normalize(input) {\n  const fail = error => ({error, status:422})\n  const id = /^[A-Z0-9][A-Z0-9-]{0,39}$/\n  const valid = value => typeof value === 'string' && id.test(value)\n  if (!valid(input?.po) || !valid(input.customer) || input.currency !== 'PLN')\n    return fail('Expected customer, po and PLN')\n  if (!Array.isArray(input.lines) || !input.lines.length || input.lines.length > 50)\n    return fail('Expected 1–50 lines')\n  const seen = new Set()\n  const lines = []\n  for (const row of input.lines) {\n    if (!valid(row?.sku) || seen.has(row.sku)) return fail('Invalid or duplicate SKU')\n    seen.add(row.sku)\n    const {sku,qty,price} = row\n    if (!Number.isInteger(qty) || qty < 1 || qty > 10000 ||\n        !Number.isInteger(price) || price < 1 || price > 100000000)\n      return fail('Invalid quantity or unit price in grosz')\n    lines.push({sku,qty,price})\n  }\n  lines.sort((a,b) => a.sku.localeCompare(b.sku))\n  return {customer:input.customer, po:input.po, currency:'PLN', lines}\n}\nreturn [{json:normalize($json.body)}]"
+      }
+    },
+    {
+      "id": "desk-8",
+      "name": "quote",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/internal/quote",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 6000
+        }
+      }
+    },
+    {
+      "id": "desk-9",
+      "name": "Check price, stock and limit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "jsCode": "function classify(quote) {\n  const {order,stock,limit} = quote\n  const reasons = []\n  let total = 0\n  for (const line of order.lines) {\n    const product = stock.find(p => p.sku === line.sku)\n    if (!product) return {error:'Unknown SKU '+line.sku,status:422}\n    if (product.qty < line.qty) reasons.push('STOCK:'+line.sku)\n    if (product.price !== line.price) reasons.push('PRICE:'+line.sku)\n    total += line.price * line.qty\n  }\n  if (total > limit) reasons.push('LIMIT')\n  return {order,total,reasons,route:reasons.length ? 'review' : 'reserve'}\n}\nreturn [{json:classify($json)}]"
+      }
+    },
+    {
+      "id": "desk-10",
+      "name": "reserve",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        -105.6
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/internal/reserve",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 6000
+        }
+      }
+    },
+    {
+      "id": "desk-11",
+      "name": "Invalid or existing",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1344,
+        228.8
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ $json.status || 200 }}"
+        }
+      }
+    },
+    {
+      "id": "desk-12",
+      "name": "review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        114.4
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/internal/review",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 6000
+        }
+      }
+    },
+    {
+      "id": "desk-13",
+      "name": "POST decision",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        422.4
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "desk/decision",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "desk-decision"
+    },
+    {
+      "id": "desk-14",
+      "name": "decide",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        422.4
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/internal/decide",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 6000
+        }
+      }
+    },
+    {
+      "id": "desk-15",
+      "name": "Decision result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        422.4
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ $json.status || 200 }}"
+        }
+      }
+    },
+    {
+      "id": "desk-16",
+      "name": "Every 10 seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        880
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "desk-17",
+      "name": "Lease acquired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        704
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-2",
+              "leftValue": "={{ !$json.idle }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "desk-18",
+      "name": "Worker result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1344,
+        704
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ $json.status || 200 }}"
+        }
+      }
+    },
+    {
+      "id": "desk-19",
+      "name": "POST dispatch",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        704
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "desk/dispatch",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "desk-dispatch"
+    },
+    {
+      "id": "desk-20",
+      "name": "claim",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        704
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/internal/claim",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {} }}",
+        "options": {
+          "timeout": 6000
+        }
+      }
+    },
+    {
+      "id": "desk-21",
+      "name": "erp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        704
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/internal/erp",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 6000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "desk-22",
+      "name": "Receipt or backoff",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        704
+      ],
+      "parameters": {
+        "jsCode": "function delivery(job, result) {\n  if (result?.reference === 'ERP-'+job.id) return {id:job.id,lease:job.lease,action:'sent',reference:result.reference}\n  const retry = job.attempts < 3 && (result?.transient === true || !!result?.error)\n  return {id:job.id,lease:job.lease,action:retry ? 'retry' : 'dead'}\n}\nreturn [{json:delivery($('claim').first().json,$json)}]"
+      }
+    },
+    {
+      "id": "desk-23",
+      "name": "settle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        704
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/internal/settle",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 6000
+        }
+      }
+    },
+    {
+      "id": "desk-24",
+      "name": "01    /    Intake     •     Validate → quote → reserve or review",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40.32,
+        -281.6
+      ],
+      "parameters": {
+        "content": "## 01    /    Intake     •     Validate → quote → reserve or review",
+        "width": 2250,
+        "height": 88,
+        "color": 5
+      }
+    },
+    {
+      "id": "desk-25",
+      "name": "02    /    Operator     •     Approve, reject or replay",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40.32,
+        313.28000000000003
+      ],
+      "parameters": {
+        "content": "## 02    /    Operator     •     Approve, reject or replay",
+        "width": 880,
+        "height": 88,
+        "color": 5
+      }
+    },
+    {
+      "id": "desk-26",
+      "name": "03    /    Outbox     •     Lease → ERP → reconcile",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40.32,
+        584.3199999999999
+      ],
+      "parameters": {
+        "content": "## 03    /    Outbox     •     Lease → ERP → reconcile",
+        "width": 1550,
+        "height": 88,
+        "color": 5
+      }
+    }
+  ],
+  "connections": {
+    "POST orders": {
+      "main": [
+        [
+          {
+            "node": "Normalize PO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize PO": {
+      "main": [
+        [
+          {
+            "node": "Valid PO?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid PO?": {
+      "main": [
+        [
+          {
+            "node": "quote",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid or existing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "quote": {
+      "main": [
+        [
+          {
+            "node": "New customer PO?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New customer PO?": {
+      "main": [
+        [
+          {
+            "node": "Check price, stock and limit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid or existing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check price, stock and limit": {
+      "main": [
+        [
+          {
+            "node": "Known products?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Known products?": {
+      "main": [
+        [
+          {
+            "node": "Within policy?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid or existing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within policy?": {
+      "main": [
+        [
+          {
+            "node": "reserve",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "reserve": {
+      "main": [
+        [
+          {
+            "node": "Order result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "review": {
+      "main": [
+        [
+          {
+            "node": "Order result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST decision": {
+      "main": [
+        [
+          {
+            "node": "decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "decide": {
+      "main": [
+        [
+          {
+            "node": "Decision result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST dispatch": {
+      "main": [
+        [
+          {
+            "node": "claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "claim": {
+      "main": [
+        [
+          {
+            "node": "Lease acquired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lease acquired?": {
+      "main": [
+        [
+          {
+            "node": "erp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Worker result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "erp": {
+      "main": [
+        [
+          {
+            "node": "Receipt or backoff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipt or backoff": {
+      "main": [
+        [
+          {
+            "node": "settle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "settle": {
+      "main": [
+        [
+          {
+            "node": "Worker result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 10 seconds": {
+      "main": [
+        [
+          {
+            "node": "claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Warsaw",
+    "saveDataSuccessExecution": "none"
+  }
+}

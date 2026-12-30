@@ -1,0 +1,16 @@
+{
+  "name": "orderdesk-n8n",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node server.js --standalone",
+    "build": "node workflow.js",
+    "test": "node --test tests/*.test.js",
+    "setup": "node setup.js",
+    "live": "node launch.js"
+  }
+}

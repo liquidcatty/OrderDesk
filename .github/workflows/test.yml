@@ -1,0 +1,40 @@
+name: OrderDesk
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - run: node workflow.js && git diff --exit-code OrderDesk.json
+      - run: |
+          node server.js --standalone &
+          trap 'kill $!' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8787/api/state
+          node smoke.js --standalone
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm run setup
+      - name: Import, publish and exercise n8n webhooks
+        run: |
+          node launch.js > live.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for i in {1..120}; do
+            if curl -fs http://127.0.0.1:5678/healthz/readiness; then break; fi
+            kill -0 "$pid" || { tail -60 live.log; exit 1; }
+            sleep 2
+          done
+          sleep 5
+          node smoke.js || { tail -60 live.log; exit 1; }
