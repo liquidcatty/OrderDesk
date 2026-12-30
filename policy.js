@@ -15,7 +15,7 @@ export function normalize(input) {
     const {sku,qty,price} = row
     if (!Number.isInteger(qty) || qty < 1 || qty > 10000 ||
         !Number.isInteger(price) || price < 1 || price > 100000000)
-      return fail('Invalid quantity or unit price in grosz')
+      return fail('Invalid quantity or unit price in minor currency units')
     lines.push({sku,qty,price})
   }
   lines.sort((a,b) => a.sku.localeCompare(b.sku))

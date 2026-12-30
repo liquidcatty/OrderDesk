@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OrderDesk • Operacje B2B</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrderDesk • B2B Operations</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#172634;font:14px 'Segoe UI',sans-serif}
 main,nav{max-width:1260px;margin:auto;padding:0 32px}header{background:#102637;color:white}
@@ -27,36 +27,36 @@ aside section{margin-bottom:16px}article{padding:12px 19px}article button{paddin
 .pad{padding:0 20px 20px}.muted{color:#687785;font-size:13px}.num{font-variant-numeric:tabular-nums}
 @media(max-width:940px){.grid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,1fr)}main,nav{padding:16px}.row{flex-wrap:wrap}summary{padding:12px 8px;gap:4px;font-size:12px}nav small{font-size:9px}h1{font-size:25px}}
 </style>
-<header><nav><b><i>◈</i> OrderDesk</b><small id="engine">Łączenie…</small></nav></header>
+<header><nav><b><i>◈</i> OrderDesk</b><small id="engine">Connecting…</small></nav></header>
 <main>
-<div class="row"><div><small>Sprzedaż hurtowa &nbsp; / &nbsp; B2B</small><h1>Centrum zamówień</h1></div>
-<div class="row tools"><select id="scenario" aria-label="Scenariusz"><option value="0">Zgodne z umową</option><option value="1">Różnica ceny</option><option value="2">Brak towaru</option><option value="3">Przekroczony limit</option></select><button class="primary" onclick="submitPO()">+ Dodaj zamówienie</button></div></div>
+<div class="row"><div><small>Wholesale &nbsp; / &nbsp; B2B</small><h1>Order operations</h1></div>
+<div class="row tools"><select id="scenario" aria-label="Order scenario"><option value="0">Standard order</option><option value="1">Price mismatch</option><option value="2">Insufficient stock</option><option value="3">Over order limit</option></select><button class="primary" onclick="submitPO()">+ Add order</button></div></div>
 <div class="cards" id="cards"></div>
 <div class="grid"><div>
-<section><div class="row"><h2>Ostatnie zamówienia</h2><span class="muted" style="padding-right:20px">Kliknij wiersz, aby zobaczyć szczegóły</span></div>
+<section><div class="row"><h2>Recent orders</h2><span class="muted" style="padding-right:20px">Select a row to view details</span></div>
 <div id="orders"></div></section>
-<div id="note" role="status">Dodaj zamówienie lub rozwiń wiersz, aby podjąć decyzję.</div>
-<section><h2>Dziennik operacji</h2><div id="log"></div></section></div>
-<aside><section><h2>Symulator ERP</h2><div class="pad">
-<select id="mode" aria-label="Stan ERP" onchange="post('fault',{mode:this.value})"><option value="ok">Działa poprawnie</option><option value="lost">Utrata potwierdzenia</option><option value="down">Awaria usługi</option><option value="reject">Trwałe odrzucenie</option></select>
-<button style="width:100%" onclick="post('dispatch')">Wyślij kolejne z kolejki →</button>
-<p class="muted">Automatyczna próba co 10 s. Ponowienie po 5 s i 10 s od błędu.</p>
+<div id="note" role="status">Add an order or expand a row to review it.</div>
+<section><h2>Activity log</h2><div id="log"></div></section></div>
+<aside><section><h2>ERP simulator</h2><div class="pad">
+<select id="mode" aria-label="ERP status" onchange="post('fault',{mode:this.value})"><option value="ok">Normal operation</option><option value="lost">Lost acknowledgement</option><option value="down">Service outage</option><option value="reject">Permanent rejection</option></select>
+<button style="width:100%" onclick="post('dispatch')">Send next order →</button>
+<p class="muted">The queue runs every 10 seconds. Retries become eligible after 5 and 10 seconds.</p>
 <b id="receipts"></b></div></section>
-<section><h2>Dostępny zapas</h2><div id="stock"></div></section>
-<p class="muted">Dane demonstracyjne · PLN netto<br>Wskaźniki dla ostatnich 100 zamówień.</p></aside></div>
+<section><h2>Available stock</h2><div id="stock"></div></section>
+<p class="muted">Sample data · PLN excluding tax<br>Metrics cover the latest 100 orders.</p></aside></div>
 </main>
 <script>
 const $=id=>document.getElementById(id)
-const money=v=>(v/100).toLocaleString('pl-PL',{style:'currency',currency:'PLN'})
-const states={queued:'W kolejce',sent:'W ERP',review:'Do decyzji',rejected:'Odrzucone',dead:'Wstrzymane',retry:'Ponowienie',sending:'Wysyłka'}
+const money=v=>(v/100).toLocaleString('en-GB',{style:'currency',currency:'PLN'})
+const states={queued:'Queued',sent:'In ERP',review:'Needs review',rejected:'Rejected',dead:'On hold',retry:'Retry pending',sending:'Sending'}
 function explain(row,stock){
  const order=JSON.parse(row.body)
  return JSON.parse(row.reasons).map(reason=>{
    const [key,sku]=reason.split(':')
    const product=stock.find(s=>s.sku===sku)
-   if(key==='LIMIT')return 'Limit zamówienia '+money(order.customer==='NOVA'?500000:1500000)
-   if(key==='PRICE')return 'Cena katalogowa '+sku+' wynosi '+money(product.price)
-   return sku+' • dostępne teraz: '+product.qty+' szt.'
+   if(key==='LIMIT')return 'Order limit '+money(order.customer==='NOVA'?500000:1500000)
+   if(key==='PRICE')return 'List price for '+sku+' is '+money(product.price)
+   return sku+' • available now: '+product.qty+' units'
  }).join(' · ')
 }
 let rows=[],previous=''
@@ -64,9 +64,9 @@ async function post(path,data={}){
  try{
  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
  const out=await r.json()
- $('note').textContent=out.error || (out.duplicate?'Duplikat pominięty.':out.idle?'Brak zleceń gotowych do wysyłki.':out.po?out.po+' · '+states[out.state]:'Zapisano zmianę.')
+ $('note').textContent=out.error || (out.duplicate?'Duplicate ignored.':out.idle?'No orders are ready to send.':out.po?out.po+' · '+states[out.state]:'Changes saved.')
  await refresh()
- }catch{$('note').textContent='Brak połączenia z serwerem.'}
+ }catch{$('note').textContent='Unable to reach the server.'}
 }
 function submitPO(){
  const [sku,qty,price]=[['LED-24',2,6500],['KIT-10',10,2100],['DRV-60',70,18000],['DRV-60',30,18000]][$('scenario').value]
@@ -79,19 +79,19 @@ async function refresh(){
  const hash=JSON.stringify(data)
  if(hash===previous)return
  previous=hash
- $('engine').textContent='●  '+(data.standalone?'Symulacja lokalna':'Tryb n8n')+'  /  DEMO'
+ $('engine').textContent='●  '+(data.standalone?'Local simulator':'n8n workflow')+'  /  DEMO'
  $('mode').value=data.mode
  rows=data.orders
  const active=document.querySelector('details[open]')?.id
  const sent=rows.filter(o=>o.state==='sent')
- $('cards').innerHTML=[['Zamówienia',rows.length],['Do decyzji',rows.filter(o=>o.state==='review').length],['Wstrzymane',rows.filter(o=>o.state==='dead').length],['Wartość w ERP',money(sent.reduce((v,o)=>v+o.total,0))]].map(([k,v])=>`<div><small>${k}</small><strong>${v}</strong></div>`).join('')
+ $('cards').innerHTML=[['Orders',rows.length],['Needs review',rows.filter(o=>o.state==='review').length],['On hold',rows.filter(o=>o.state==='dead').length],['Value in ERP',money(sent.reduce((v,o)=>v+o.total,0))]].map(([k,v])=>`<div><small>${k}</small><strong>${v}</strong></div>`).join('')
  $('orders').innerHTML=rows.map(o=>`<details id="r${o.id}" ${active==='r'+o.id?'open':''}><summary><b>${o.po}</b><span>${o.customer}</span><span class="num">${money(o.total)}</span><em class="${o.state}">${states[o.state]}</em></summary>
- <div class="line">#${o.id} · ${JSON.parse(o.body).lines.map(l=>l.sku+' × '+l.qty+' po '+money(l.price)).join(', ')} · Próby: ${o.attempts} ${o.reference||''}<br>
+ <div class="line">#${o.id} · ${JSON.parse(o.body).lines.map(l=>l.sku+' × '+l.qty+' at '+money(l.price)).join(', ')} · Attempts: ${o.attempts} ${o.reference||''}<br>
  ${explain(o,data.stock)}
- <div>${o.state==='review'?button(o.id,'approve','Akceptuj')+button(o.id,'reject','Odrzuć'):o.state==='dead'?button(o.id,'replay','Wznów'):''}<button onclick="repeat(${o.id})">Powtórz wejście</button></div></div></details>`).join('')||'<div class="line">Wybierz scenariusz i dodaj pierwsze zamówienie.</div>'
- $('stock').innerHTML=data.stock.map(s=>`<article><b>${s.sku}</b> ${s.qty} szt. <button onclick="post('restock',{sku:'${s.sku}'})">+100</button></article>`).join('')
- $('receipts').textContent='Dokumenty w ERP: '+data.erp
- $('log').innerHTML=data.events.slice(0,8).map(e=>`<article><span>${new Date(e.at).toLocaleTimeString('pl-PL')}</span> ${e.job?'#'+e.job:''} <b>${e.event}</b></article>`).join('')
+ <div>${o.state==='review'?button(o.id,'approve','Approve')+button(o.id,'reject','Reject'):o.state==='dead'?button(o.id,'replay','Requeue'):''}<button onclick="repeat(${o.id})">Resubmit order</button></div></div></details>`).join('')||'<div class="line">Choose a scenario and add your first order.</div>'
+ $('stock').innerHTML=data.stock.map(s=>`<article><b>${s.sku}</b> ${s.qty} units <button onclick="post('restock',{sku:'${s.sku}'})">+100</button></article>`).join('')
+ $('receipts').textContent='ERP documents: '+data.erp
+ $('log').innerHTML=data.events.slice(0,8).map(e=>`<article><span>${new Date(e.at).toLocaleTimeString('en-GB')}</span> ${e.job?'#'+e.job:''} <b>${e.event}</b></article>`).join('')
 }
 refresh()
 setInterval(refresh,2000)

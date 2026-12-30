@@ -1,23 +1,23 @@
-# OrderDesk · od zamówienia B2B do ERP
+# OrderDesk · B2B order automation with n8n
 
-[![Testy](https://github.com/liquidcatty/OrderDesk/actions/workflows/test.yml/badge.svg)](https://github.com/liquidcatty/OrderDesk/actions/workflows/test.yml)
-[Workflow n8n](OrderDesk.json) · [Przykładowe zamówienie](example.json) · [Scenariusze testowe](tests/domain.test.js) · [English overview](#english-overview)
+[![Tests](https://github.com/liquidcatty/OrderDesk/actions/workflows/test.yml/badge.svg)](https://github.com/liquidcatty/OrderDesk/actions/workflows/test.yml)
+[Workflow](OrderDesk.json) · [Sample order](example.json) · [Test cases](tests/domain.test.js) · [Three-minute demo](#three-minute-demo)
 
-**Co się stanie, gdy ERP przyjmie zamówienie, ale połączenie zerwie się przed odpowiedzią?** W OrderDesk można odtworzyć ten błąd jednym przełącznikiem. Po ponowieniu wysyłki hurtownia ma jeden dokument w ERP i jedną rezerwację w magazynie. Dziennik pokazuje obie próby.
+**What happens when an ERP saves a purchase order but the acknowledgement never arrives?** OrderDesk lets you reproduce that failure in the dashboard. After two delivery attempts, the ERP contains one document and the warehouse has reserved the stock once.
 
-![Panel operacyjny z różnicą ceny do akceptacji i symulatorem awarii](preview.png)
+![OrderDesk running on n8n with a price mismatch awaiting review](preview.png)
 
-## Problem hurtowni
+## Business case
 
-Dystrybutor oświetlenia przyjmuje zamówienia z portalu partnerów. Klient potrafi ponownie wysłać ten sam numer PO, podać starą cenę albo zamówić więcej sztuk, niż zostało na półce. Ręczne przepisywanie każdego dokumentu spowalnia realizację. Automatyczna akceptacja wszystkiego grozi podwójną wysyłką i sprzedażą poniżej uzgodnionej ceny.
+A lighting wholesaler receives purchase orders from a partner portal. Buyers sometimes resubmit a purchase order (PO), quote an outdated price or request more units than the warehouse can supply. Manually reviewing every order slows fulfilment. Automatically accepting every order risks duplicate shipments and pricing errors.
 
-OrderDesk przyjmuje ustrukturyzowany JSON. n8n sprawdza zamówienie, pobiera warunki handlowe i rozdziela pracę między ścieżkę automatyczną a operatora. Operator może zaakceptować odstępstwo cenowe lub przekroczenie limitu wartości zamówienia. Brakujący towar musi najpierw trafić na stan. Każde przyjęte zamówienie czeka na potwierdzenie ERP.
+OrderDesk routes routine orders straight to the ERP. An operator reviews price differences, orders above a customer’s spending limit and stock shortages. The operator can approve a price or limit exception. Stock must be available before an order can proceed.
 
-To kompletne **lokalne demo na fikcyjnych danych**. Katalog, magazyn i API ERP działają w lokalnym serwisie. Możesz przeprowadzić prezentację bez kont w usługach zewnętrznych. Projekt nie wysyła wiadomości, faktur ani zamówień do firm.
+This is a **local portfolio demo** with synthetic customer and product data. The catalogue, warehouse and ERP are simulated. The n8n workflow, HTTP requests, inventory transactions and retry queue run locally. No external business accounts are required.
 
-## Uruchomienie
+## Quick start
 
-Użyj Node.js 24 LTS z npm. Polecenia wykonaj w katalogu repozytorium. Na Windows możesz użyć `npm.cmd` zamiast `npm`.
+Use Node.js 24 LTS and npm. On Windows, use `npm.cmd` if PowerShell blocks `npm`.
 
 ```sh
 git clone https://github.com/liquidcatty/OrderDesk.git
@@ -26,78 +26,88 @@ npm run setup
 npm run live
 ```
 
-Pierwsze polecenie npm pobiera n8n 2.50.22 i jego zależności do `.runtime/engine`. Instalacja może potrwać kilka minut. Drugie importuje [OrderDesk.json](OrderDesk.json), publikuje workflow w profilu `.runtime/profile` i uruchamia serwer. Poczekaj na gotowość n8n. Otwórz **[panel zamówień](http://127.0.0.1:8787)**. [Edytor n8n](http://127.0.0.1:5678) służy do oglądania wykonań i grafu. Przy pierwszym wejściu może poprosić o utworzenie lokalnego właściciela.
+Setup installs n8n 2.50.22 in `.runtime/engine`. The first installation and startup may take several minutes. The live command imports [OrderDesk.json](OrderDesk.json), publishes it in a dedicated profile under `.runtime/profile` and starts the dashboard.
 
-- Porty 5678, 5679 i 8787 muszą być wolne. Usługi działają na tym samym komputerze. Zatrzymasz je przez Ctrl+C.
-- Każde `npm run live` ponownie importuje wersję z repozytorium do profilu demo. Przed restartem wyeksportuj ręczne zmiany z edytora. Nie wskazuj profilu produkcyjnego.
-- Masz już lokalną instancję n8n na porcie 5678? Zaimportuj JSON w edytorze, opublikuj workflow i wykonaj `npm start`. Dla kontenera trzeba zmienić adresy HTTP, gdyż `127.0.0.1` wewnątrz kontenera wskazuje sam kontener.
-- **Szybki pokaz bez instalacji n8n** — `npm run demo`. Ten tryb używa tych samych reguł i bazy, a orkiestrację wykonuje Node.js. Nagłówek panelu wskazuje wybrany tryb.
-- Dane pozostają w `desk.sqlite`. Aby zacząć od zera, ustaw `DESK_DB` na nową ścieżkę przed startem, np. w PowerShell `$env:DESK_DB = 'pokaz-02.sqlite'`. Wartość `:memory:` daje jednorazową sesję.
+Open the **[operations dashboard](http://127.0.0.1:8787)** once n8n is ready. Use the [n8n editor](http://127.0.0.1:5678) to inspect the workflow. On first access the editor may ask you to create a local owner account.
 
-## Pokaz w trzy minuty
+| Option | How to use it |
+|---|---|
+| Local n8n | Keep ports 5678, 5679 and 8787 free. Stop the processes with Ctrl+C. Each `npm run live` imports the repository version. Export any manual edits first. Use a dedicated demo profile. |
+| Existing n8n installation | Import and publish the JSON in a local instance on port 5678, then run `npm start`. The HTTP nodes assume both processes share the same host. Adjust the networking before using containers. |
+| Standalone simulator | Run `npm run demo` without installing n8n. Node.js handles orchestration using the same rules and storage. The dashboard identifies the active mode. |
+| Fresh database | The default file is `desk.sqlite`. Set `DESK_DB` to a new path before starting, for example `$env:DESK_DB = 'demo-02.sqlite'` in PowerShell. Use `:memory:` for a temporary session. |
 
-Zacznij z pustą bazą. Rozwijaj wiersze kliknięciem. Przycisk **Wyślij kolejne z kolejki** przyspiesza pokaz. Zegar uruchamia tę samą operację co 10 sekund.
+## Three-minute demo
 
-| Krok | Co zrobić | Po czym poznać, że działa |
+Start with an empty database. Select a row to see order lines and review actions. The worker checks the queue every ten seconds. **Send next order** runs an extra check on demand.
+
+| Step | Action | Expected result |
 |---|---|---|
-| 1 | Wybierz **Utrata potwierdzenia** w symulatorze ERP. Dodaj zamówienie zgodne z umową. | Zapas LED-24 spada ze 120 do 118. Po pierwszej wysyłce ERP ma dokument, a wiersz czeka na ponowienie. |
-| 2 | Kliknij **Powtórz wejście** i zaczekaj na kolejną wysyłkę. | Jeden wiersz, 118 sztuk, dwie próby, jeden dokument ERP. Przywróć poprawne działanie ERP. |
-| 3 | Dodaj **Różnicę ceny**. Rozwiń wiersz i zaakceptuj lub odrzuć. | Dopiero akceptacja rezerwuje 10 sztuk KIT-10 po 21 zł zamiast katalogowych 25 zł. |
-| 4 | Dodaj **Brak towaru**. Spróbuj zaakceptować. Dodaj 100 sztuk DRV-60 i zaakceptuj ponownie. | Pierwsza próba jest blokowana. Po uzupełnieniu zostaje 95 sztuk. |
-| 5 | Ustaw **Trwałe odrzucenie**, dodaj poprawne zamówienie i poczekaj na wysyłkę. Przywróć ERP, wybierz **Wznów**. | Zlecenie zachowuje rezerwację. Wznowienie nie pobiera ponownie towaru. |
+| 1 | Set the ERP simulator to **Lost acknowledgement** and add a **Standard order**. | LED-24 stock drops from 120 to 118. The ERP records the document before the first attempt reports a failure. |
+| 2 | Select **Resubmit order** and wait for the retry. | One order, two delivery attempts, one ERP document and 118 units left. Restore **Normal operation**. |
+| 3 | Add a **Price mismatch**. Expand the row and select **Approve** or **Reject**. | The buyer offered PLN 21 per KIT-10 against a list price of PLN 25. Approval reserves ten units. Rejection leaves inventory unchanged. |
+| 4 | Add an **Insufficient stock** order. Try approving it, add 100 units of DRV-60 and approve again. | The first approval is blocked. After replenishment and reservation, 95 units remain. |
+| 5 | Select **Permanent rejection**, add a standard order and wait for dispatch. Restore normal operation and select **Requeue**. | The order moves from **On hold** to the queue and keeps its original reservation. |
 
-## Jak przebiega proces
+## Workflow
 
 ```mermaid
 flowchart LR
-  A[POST orders] --> B{Walidacja i klucz PO}
-  B -->|Błąd lub powtórka| C[Odpowiedź HTTP]
-  B -->|Nowe| D{Cena, zapas, limit}
-  D -->|Zgodne| E[Rezerwacja i kolejka]
-  D -->|Wyjątek| F[Decyzja operatora]
-  F -->|Odrzuć| G[Zamknięte]
-  F -->|Akceptuj i sprawdź stan| E
-  E --> H[Zegar lub POST dispatch]
-  H --> I[Przejęcie zadania na 30 s]
+  A[POST orders] --> B{Validate and check PO}
+  B -->|Invalid or duplicate| C[HTTP response]
+  B -->|New order| D{Price, stock and limit}
+  D -->|Within policy| E[Reserve stock and queue]
+  D -->|Exception| F[Operator review]
+  F -->|Reject| G[Closed]
+  F -->|Approve and check stock| E
+  E --> H[Timer or POST dispatch]
+  H --> I[Claim a 30-second lease]
   I --> J{ERP}
-  J -->|Potwierdzenie| K[Zapis numeru ERP]
-  J -->|Błąd przejściowy| H
-  J -->|Błąd trwały lub limit prób| L[Wstrzymane]
-  L -->|Wznów| H
+  J -->|Acknowledged| K[Save ERP reference]
+  J -->|Transient failure| H
+  J -->|Permanent failure or retry limit| L[On hold]
+  L -->|Requeue| H
 ```
 
-**Podział odpowiedzialności.** W [grafie n8n](OrderDesk.json) są trzy webhooki, harmonogram, walidacja w węzłach Code, rozgałęzienia IF, żądania HTTP i odpowiedzi. [Serwis](server.js) udostępnia panel, lokalne API i adapter ERP. [SQLite](store.js) pilnuje spójności danych. Rezerwacja i zmiana statusu na `queued` zachodzą w jednej transakcji. Sam wiersz zamówienia pełni rolę trwałego wpisu kolejki.
+The [n8n workflow](OrderDesk.json) combines three webhooks, a schedule trigger, Code nodes, IF branches, HTTP requests and webhook responses. The [local service](server.js) hosts the dashboard, API and simulated ERP. The [SQLite store](store.js) reserves inventory and marks an order as `queued` in one transaction. Each order row also serves as a durable queue entry.
 
-| Ryzyko | Mechanizm | Zachowanie w razie problemu |
+### Failure handling
+
+| Risk | Control | Observable behaviour |
 |---|---|---|
-| Ponowna dostawa webhooka | Unikalna para klient + PO, porządkowanie pozycji po SKU | Ten sam dokument zwraca poprzedni wynik. Inna treść pod tym kluczem daje 409. |
-| Dwie osoby kupują ostatnią sztukę | Ponowna ocena wewnątrz `BEGIN IMMEDIATE` i warunkowe odjęcie zapasu | Zmiana ścieżki daje 409. Po ponowieniu dokument trafia do aktualnej ścieżki. |
-| Awaria po pobraniu zadania | Token dzierżawy ważny dla bieżącego pobrania | Po 30 s inny przebieg może przejąć pracę. Spóźniona odpowiedź ze starym tokenem jest odrzucana. |
-| Niedostępne ERP | Ponowienia po co najmniej 5 i 10 s | Po trzech rozliczonych nieudanych próbach lub trwałym błędzie potrzebna jest decyzja operatora. |
-| ERP zapisało dokument, a odpowiedź zginęła | ERP używa ID zamówienia jako unikalnego klucza | Kolejne żądanie z tym samym ładunkiem zwraca ten sam numer. |
+| Duplicate submission | Unique customer and PO pair, with lines sorted by SKU | Identical content returns the original record. Changed content under the same key returns HTTP 409. |
+| Two buyers request the last unit | Recheck the order inside `BEGIN IMMEDIATE` and decrement inventory conditionally | A routing change returns 409. Resubmission evaluates the current stock. |
+| Worker stops after claiming a job | Each claim issues a lease token | Another worker can reclaim it after 30 seconds. An acknowledgement carrying a superseded token is rejected. |
+| ERP unavailable | Retries become eligible after 5 and 10 seconds | A permanent failure or three failed attempts put the order on hold for manual review. |
+| Lost acknowledgement | The ERP uses the order ID as a unique key | Repeating the same payload returns the original ERP reference. |
 
-Gwarancja pojedynczego dokumentu zależy od obsługi idempotencji przez docelowy ERP. Transport dopuszcza powtórzenia. Jeśli rzeczywisty ERP nie obsługuje kluczy idempotencji, przed ponowieniem trzeba uzgodnić stan po unikalnym numerze zewnętrznym. Symulator utraty potwierdzenia zapisuje dokument i zwraca sygnał błędu przejściowego. Nie zrywa fizycznego połączenia TCP.
+Delivery may happen more than once. A single ERP document depends on the receiving system honouring the idempotency key. For an ERP without that capability, reconcile the external order reference before retrying. The lost acknowledgement scenario commits the document and returns a transient failure signal to simulate a missing receipt.
 
-## Kontrakt integracyjny
+## API
 
 ```sh
 curl -i http://127.0.0.1:8787/api/orders -H "Content-Type: application/json" --data-binary @example.json
 ```
 
-W Windows użyj `curl.exe` oraz `"@example.json"`. [Przykład](example.json) zawiera 8 sztuk LED-24 i 2 sztuki DRV-60 o łącznej wartości 880 zł netto. Ceny jednostkowe i suma są liczbami całkowitymi w groszach. Dozwolona waluta to PLN. Identyfikatory mają 1–40 znaków, wielkie litery ASCII, cyfry i łączniki, z literą lub cyfrą na początku. Od 1 do 50 unikalnych pozycji, po 1–10 000 sztuk. Limit pojedynczego zamówienia wynosi 5 000 zł dla NOVA i 15 000 zł dla ATLAS.
+In Windows PowerShell, use `curl.exe` and quote `"@example.json"`. The [sample order](example.json) contains eight LED-24 units and two DRV-60 units, worth PLN 880 before tax.
 
-| Metoda i ścieżka panelu | Dane | Skutek |
+- All amounts are integer minor units. For example, `6500` means PLN 65.00. The demo accepts PLN only.
+- Identifiers contain 1–40 uppercase ASCII letters, digits or hyphens and start with a letter or digit.
+- Each order contains 1–50 unique SKUs, with 1–10,000 units per line. Unit prices range from 1 to 100,000,000 minor units.
+- The per-order limit is PLN 5,000 for NOVA and PLN 15,000 for ATLAS.
+
+| Method and path | Request | Result |
 |---|---|---|
-| POST `/api/orders` | [JSON](example.json) | 200 z `id` i `state`, 409 przy konflikcie, 422 przy błędzie danych |
-| POST `/api/decision` | `{"id":1,"action":"approve"}` | Akcje `approve`, `reject` lub `replay`. Nieaktualna decyzja daje 409. |
-| POST `/api/dispatch` | `{}` | Jedno gotowe zadanie lub `{"idle":true}` |
-| GET `/api/state` | — | 100 ostatnich zamówień, 30 zdarzeń, zapas, liczba dokumentów ERP |
-| POST `/api/fault` | `{"mode":"lost"}` | Globalny tryb demonstracyjny `ok`, `lost`, `down` lub `reject` |
-| POST `/api/restock` | `{"sku":"DRV-60"}` | Przyjęcie 100 sztuk |
+| POST `/api/orders` | [Order JSON](example.json) | 200 with `id` and `state`, 409 for conflicting content, 422 for invalid input |
+| POST `/api/decision` | `{"id":1,"action":"approve"}` | Accepts `approve`, `reject` or `replay`. A stale decision returns 409. |
+| POST `/api/dispatch` | `{}` | One eligible job or `{"idle":true}` |
+| GET `/api/state` | — | Latest 100 orders, 30 events, inventory and ERP document count |
+| POST `/api/fault` | `{"mode":"lost"}` | Sets the global simulation mode to `ok`, `lost`, `down` or `reject` |
+| POST `/api/restock` | `{"sku":"DRV-60"}` | Adds 100 units |
 
-W trybie n8n pierwsze trzy wywołania trafiają do `/webhook/desk/orders`, `/webhook/desk/decision` i `/webhook/desk/dispatch` na porcie 5678. Węzły HTTP używają tras `/internal/*` na porcie 8787. Błędy biznesowe na tych trasach są przekazywane w polu `status`, które węzeł odpowiedzi przekształca na kod HTTP.
+In live mode the first three endpoints forward requests to `/webhook/desk/orders`, `/webhook/desk/decision` and `/webhook/desk/dispatch` on port 5678. The workflow calls `/internal/*` on port 8787. Internal responses carry business errors in the `status` field. The response node maps that field to the outgoing HTTP status code.
 
-## Testy i utrzymanie
+## Testing and maintenance
 
 ```sh
 npm test
@@ -105,19 +115,15 @@ npm run build
 git diff --exit-code OrderDesk.json
 ```
 
-[Reguły](policy.js) są wspólne dla symulatora i kodu osadzonego przez [generator](workflow.js) w JSON. Po ich zmianie przebuduj workflow. [Testy](tests/domain.test.js) używają baz w pamięci i kontrolowanego zegara. [GitHub Actions](.github/workflows/test.yml) sprawdza również zgodność eksportu i komunikację HTTP.
+The [workflow generator](workflow.js) embeds the same [business rules](policy.js) used by the local simulator. Rebuild the JSON after changing those rules. The [test suite](tests/domain.test.js) uses isolated databases and a controlled clock. It also checks recovery from a process restart after an ERP write. [GitHub Actions](.github/workflows/test.yml) checks the generated export and runs HTTP tests in both modes.
 
-Do testu całego procesu uruchom `npm run live` na **pustej bazie demonstracyjnej**. W drugim terminalu wykonaj `node smoke.js`. Dla `npm run demo` użyj `node smoke.js --standalone`. Test wysyła dwa równoczesne żądania, zmienia tryb ERP i pozostawia dwa dokumenty. Nie uruchamiaj go na danych klienta.
+For a live integration test, start `npm run live` with an **empty demo database**. Run `node smoke.js` in a second terminal. For standalone mode use `node smoke.js --standalone`. The test submits concurrent orders, changes the ERP mode and leaves two documents in the database. Use synthetic data only.
 
-Jeśli panel zgłasza błąd 502, sprawdź gotowość n8n, publikację workflow i adresy węzłów HTTP. Przy statusie `sending` po przerwanym wykonaniu odczekaj czas dzierżawy. Przy `dead` sprawdź przyczynę w ERP przed wznowieniem. Wstrzymane dokumenty trzymają zapas do wyjaśnienia.
+If the dashboard returns 502, check n8n readiness, publication status and the HTTP node addresses. If an interrupted execution leaves an order in `sending`, allow the lease to expire. For a `dead` order, investigate the ERP response before requeueing. Orders on hold keep their inventory reservations.
 
-## Granice demo i wdrożenie u klienta
+## Production considerations
 
-- Tylko lokalne, zaufane środowisko. Endpointy demo nie mają logowania ani kontroli ról. Nie wystawiaj ich do internetu. Do wdrożenia potrzebne są uwierzytelnione webhooki, uprawnienia operatorów, identyfikacja zatwierdzającego, TLS i zarządzanie sekretami.
-- Stan magazynowy jest lokalny. Przy integracji z WMS rezerwacje musi kontrolować system będący źródłem prawdy o zapasie. Osobno trzeba ustalić anulowanie rezerwacji i uzgadnianie niedostarczonych dokumentów.
-- Zegar pobiera jedno zadanie na 10 s. Przy większym ruchu zmierz czas oczekiwania, dobierz współbieżność do limitów ERP i dodaj alerty o zaległościach. Awarie przed rozliczeniem dzierżawy wymagają niezależnego monitoringu.
-- Efekt biznesowy można mierzyć udziałem zamówień bez ręcznej decyzji, medianą czasu od przyjęcia do ERP i liczbą wyjątków po terminie. Wartości w panelu pochodzą z demo. Brak deklarowanych oszczędności bez pomiarów u klienta.
-
-## English overview
-
-OrderDesk automates wholesale purchase orders using n8n, Node.js and SQLite. A local operations console lets you reproduce duplicate submissions, price exceptions, stock contention and missing ERP acknowledgements. Run `npm run setup` followed by `npm run live` for the n8n workflow or `npm run demo` for the standalone simulator. Open [the console](http://127.0.0.1:8787). The ERP is simulated, all records are synthetic and the endpoints are designed for trusted local use only.
+- **Access control.** The demo assumes a trusted local machine. Keep its unauthenticated endpoints off the public internet. A deployment needs authenticated webhooks, operator permissions, approval attribution, TLS and secret management.
+- **Inventory ownership.** A production warehouse management system should own stock reservations. Define when to release abandoned reservations and how to reconcile missing ERP records.
+- **Capacity and monitoring.** The timer claims one job every ten seconds. Measure queue age, tune concurrency to the ERP rate limit and alert on overdue jobs or repeated lease expiry.
+- **Business impact.** Track the share of orders processed without review, median time to ERP confirmation and overdue exceptions. Measure a customer baseline before estimating savings. Dashboard figures are synthetic.

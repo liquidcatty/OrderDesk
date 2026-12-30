@@ -67,7 +67,7 @@ export function openStore(file=':memory:', now=Date.now) {
       } else if(row.state==='review' && action==='approve') {
         const order=JSON.parse(row.body)
         if(order.lines.some(l=>one('SELECT qty FROM stock WHERE sku=?',l.sku).qty<l.qty))
-          return conflict('Brak zapasu. Uzupełnij magazyn przed akceptacją.')
+          return conflict('Insufficient stock. Restock the item before approving this order.')
         log(id,'APPROVED')
         reserve(id,order)
       } else if(row.state==='review' && action==='reject') {

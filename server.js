@@ -56,6 +56,6 @@ createServer(async(req,res)=>{
   } catch(e) {
     if(e instanceof SyntaxError) return send({error:'Invalid JSON'},400)
     console.error(e.message)
-    send({error:'Sprawdź n8n i aktywację OrderDesk.'},502)
+    send({error:'Check that n8n is running and the OrderDesk workflow is published.'},502)
   }
 }).listen(8787,'127.0.0.1',()=>console.log('http://127.0.0.1:8787 • '+(standalone?'simulator':'n8n')))
