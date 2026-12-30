@@ -49,6 +49,16 @@ aside section{margin-bottom:16px}article{padding:12px 19px}article button{paddin
 const $=id=>document.getElementById(id)
 const money=v=>(v/100).toLocaleString('pl-PL',{style:'currency',currency:'PLN'})
 const states={queued:'W kolejce',sent:'W ERP',review:'Do decyzji',rejected:'Odrzucone',dead:'Wstrzymane',retry:'Ponowienie',sending:'Wysyłka'}
+function explain(row,stock){
+ const order=JSON.parse(row.body)
+ return JSON.parse(row.reasons).map(reason=>{
+   const [key,sku]=reason.split(':')
+   const product=stock.find(s=>s.sku===sku)
+   if(key==='LIMIT')return 'Limit zamówienia '+money(order.customer==='NOVA'?500000:1500000)
+   if(key==='PRICE')return 'Cena katalogowa '+sku+' wynosi '+money(product.price)
+   return sku+' • dostępne teraz: '+product.qty+' szt.'
+ }).join(' · ')
+}
 let rows=[],previous=''
 async function post(path,data={}){
  try{
@@ -77,7 +87,7 @@ async function refresh(){
  $('cards').innerHTML=[['Zamówienia',rows.length],['Do decyzji',rows.filter(o=>o.state==='review').length],['Wstrzymane',rows.filter(o=>o.state==='dead').length],['Wartość w ERP',money(sent.reduce((v,o)=>v+o.total,0))]].map(([k,v])=>`<div><small>${k}</small><strong>${v}</strong></div>`).join('')
  $('orders').innerHTML=rows.map(o=>`<details id="r${o.id}" ${active==='r'+o.id?'open':''}><summary><b>${o.po}</b><span>${o.customer}</span><span class="num">${money(o.total)}</span><em class="${o.state}">${states[o.state]}</em></summary>
  <div class="line">#${o.id} · ${JSON.parse(o.body).lines.map(l=>l.sku+' × '+l.qty+' po '+money(l.price)).join(', ')} · Próby: ${o.attempts} ${o.reference||''}<br>
- ${JSON.parse(o.reasons).map(x=>x.replace('PRICE','Różnica ceny').replace('STOCK','Brak zapasu').replace('LIMIT','Przekroczony limit')).join(' · ')}
+ ${explain(o,data.stock)}
  <div>${o.state==='review'?button(o.id,'approve','Akceptuj')+button(o.id,'reject','Odrzuć'):o.state==='dead'?button(o.id,'replay','Wznów'):''}<button onclick="repeat(${o.id})">Powtórz wejście</button></div></div></details>`).join('')||'<div class="line">Wybierz scenariusz i dodaj pierwsze zamówienie.</div>'
  $('stock').innerHTML=data.stock.map(s=>`<article><b>${s.sku}</b> ${s.qty} szt. <button onclick="post('restock',{sku:'${s.sku}'})">+100</button></article>`).join('')
  $('receipts').textContent='Dokumenty w ERP: '+data.erp

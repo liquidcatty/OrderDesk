@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {openStore} from '../store.js'
 import {normalize,classify,delivery} from '../policy.js'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
 
 const line={sku:'LED-24',qty:2,price:6500}
 const po={po:'X-1',currency:'PLN',customer:'NOVA',lines:[line]}
@@ -104,4 +107,22 @@ test('permanent errors stop immediately',t=>{
   add()
   call('fault',{mode:'reject'})
   assert.equal(dispatch().state,'dead')
+})
+test('restart after remote commit recovers without second document',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'orderdesk-'))
+  const file=join(dir,'test.sqlite')
+  let first=openStore(file,()=>0)
+  try {
+    const plan=classify(first.call('quote',po))
+    first.call(plan.route,plan)
+    first.call('erp',first.call('claim'))
+  } finally {first.close()}
+  const second=openStore(file,()=>31000)
+  t.after(()=>{second.close();rmSync(dir,{recursive:true})})
+  const job=second.call('claim')
+  assert.equal(job.attempts,2)
+  const result=second.call('settle',delivery(job,second.call('erp',job)))
+  assert.equal(result.state,'sent')
+  assert.equal(second.call('snapshot').erp,1)
+  assert.equal(second.call('snapshot').stock[0].qty,118)
 })
